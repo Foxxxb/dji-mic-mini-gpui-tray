@@ -75,6 +75,10 @@ DJI Mic Mini 接收器通过 USB 厂商接口 `MI_06` 推送的 v2 状态帧里�
 - 接收器的厂商接口 `VID_2CA3 & PID_4011` 的 `MI_06` 需要绑定 **WinUSB** 驱动（Windows 默认没有该接口驱动；仓库和安装目录的 `driver/` 已附带一键绑定/卸载脚本，见下一节）。音频与 HID 接口不受影响。
 - 构建需要 Rust 工具链（stable，edition 2024）；若依赖编译需要 CMake，请确保 `cmake` 在 `PATH` 中。
 
+## 下载
+
+前往 [Releases](https://github.com/Foxxxb/dji-mic-mini-gpui-tray/releases) 下载最新预编译包（如 `DJIMicMiniGPUITray-v0.1.0-win64.zip`），解压后按包内 `使用说明.txt` 运行；也可以按下面的步骤自行构建。
+
 ## 构建与运行
 
 ```powershell
