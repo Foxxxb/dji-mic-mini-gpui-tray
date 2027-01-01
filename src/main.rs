@@ -267,6 +267,7 @@ fn probe() -> i32 {
                 serde_json::json!({
                     "unit": tx.unit,
                     "gauge": tx.gauge,
+                    "level": tx.level(),
                     "charging": tx.charging,
                 })
             );

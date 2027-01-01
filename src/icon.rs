@@ -1,7 +1,7 @@
 //! Tray icon artwork, rasterized into a 64x64 RGBA bitmap.
 //!
 //! Two styles, mirroring the original Python tray widget:
-//! - Digits: a coloured badge with the firmware gauge (`2/7`) drawn as 3x5 pixel digits
+//! - Digits: a coloured badge with the remaining-charge level (`5/6`) drawn as 3x5 pixel digits
 //! - Battery: a battery outline with a fill proportional to the 7-step gauge
 //!
 //! Everything is drawn with signed-distance shapes at 4x supersampling and
@@ -189,6 +189,7 @@ fn digits_icon(gauge: Option<u8>, charging: bool, offline: bool) -> Vec<u8> {
     let mut c = Canvas::new();
     let (bg, fg, label) = match (offline, gauge) {
         (false, Some(g)) => {
+            let level = 7u8.saturating_sub(g).min(6);
             let bg = if charging {
                 GREEN
             } else if g >= 6 {
@@ -198,7 +199,7 @@ fn digits_icon(gauge: Option<u8>, charging: bool, offline: bool) -> Vec<u8> {
             } else {
                 BLUE
             };
-            (bg, [0xff, 0xff, 0xff], format!("{g}/7"))
+            (bg, [0xff, 0xff, 0xff], format!("{level}/6"))
         }
         _ => (GRAY_BG, GRAY_FG, "--".to_string()),
     };
@@ -238,7 +239,7 @@ fn battery_icon(gauge: Option<u8>, charging: bool, offline: bool) -> Vec<u8> {
     c.rounded_rect(51.0, 26.0, 58.0, 38.0, 2.0, None, ring);
 
     if let Some(g) = gauge.filter(|_| !offline) {
-        let frac = ((8.0 - g as f32) / 7.0).clamp(0.0, 1.0);
+        let frac = (7u8.saturating_sub(g).min(6) as f32 / 6.0).clamp(0.0, 1.0);
         let inner_w = 28.0 * frac;
         if inner_w >= 2.0 {
             let col = if charging {

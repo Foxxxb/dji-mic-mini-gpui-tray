@@ -754,7 +754,7 @@ fn metrics(scale: f32) -> Metrics {
     let pad = (10.0 * scale).round().max(4.0) as i32;
     let dot = (7.0 * scale).round().max(4.0) as i32;
     let gap = (4.0 * scale).round().max(2.0) as i32;
-    let width = pad + 7 * dot + 6 * gap + pad;
+    let width = pad + 6 * dot + 5 * gap + pad;
     Metrics {
         width,
         height,
@@ -821,21 +821,24 @@ fn render_widget(sig: &DrawSig, width: i32, height: i32, scale: f32) -> Vec<u8> 
         pill_alpha,
     );
 
-    // Seven dots, one per firmware gauge step: gauge 1 (full) lights all seven,
-    // gauge 7 (about to shut off) leaves only one lit.
+    // Six remaining-charge levels: gauge 1 (full) lights all six, gauge 6
+    // lights one, and gauge 7 (empty / about to shut off) leaves none lit.
     let filled = if sig.online {
         sig.gauge
-            .map(|g| 8u8.saturating_sub(g).min(7))
+            .map(|g| 7u8.saturating_sub(g).min(6))
             .unwrap_or(0)
     } else {
         0
     };
+    let empty_gauge = sig.online && sig.gauge == Some(7);
     let cy = height as f32 / 2.0;
     let r = m.dot as f32 / 2.0;
-    for i in 0..7u8 {
+    for i in 0..6u8 {
         let cx = m.pad as f32 + r + i as f32 * (m.dot + m.gap) as f32;
         if i < filled {
             fill_circle(&mut buf, w, h, cx, cy, r, accent, accent_alpha);
+        } else if empty_gauge {
+            fill_circle(&mut buf, w, h, cx, cy, r, low_color, 0.55);
         } else {
             fill_circle(&mut buf, w, h, cx, cy, r, ink, 0.18);
         }

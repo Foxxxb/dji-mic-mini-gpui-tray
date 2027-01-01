@@ -34,9 +34,17 @@ const BULK_IN: u8 = 0x86;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TxInfo {
     pub unit: u8,
-    /// 3-bit firmware gauge: 1 = full, 7 = about to shut off.
+    /// 3-bit firmware gauge: 1 = full, 6 = low, 7 = empty / about to shut off.
     pub gauge: u8,
     pub charging: bool,
+}
+
+impl TxInfo {
+    /// Remaining-charge levels out of 6: gauge 1 -> 6 (full), gauge 6 -> 1,
+    /// gauge 7 -> 0 (empty, the transmitter is about to shut off).
+    pub fn level(&self) -> u8 {
+        (7u8.saturating_sub(self.gauge)).min(6)
+    }
 }
 
 pub enum ReadOutcome {
@@ -318,6 +326,10 @@ mod tests {
             tx,
             vec![TxInfo { unit: 1, gauge: 4, charging: true }]
         );
+        assert_eq!(tx[0].level(), 3);
+        assert_eq!(TxInfo { unit: 1, gauge: 1, charging: false }.level(), 6);
+        assert_eq!(TxInfo { unit: 1, gauge: 6, charging: false }.level(), 1);
+        assert_eq!(TxInfo { unit: 1, gauge: 7, charging: false }.level(), 0);
         assert_eq!(frame_check(&fr[..40]), FrameCheck::Incomplete(86));
     }
 }

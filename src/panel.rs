@@ -236,22 +236,24 @@ impl Render for PanelView {
             StatusKind::Error => rgb(RED),
         };
 
-        let gauge = tx.map(|t| t.gauge);
+        let level = tx.map(|t| t.level());
         let charging = tx.is_some_and(|t| t.charging);
 
         let fill_color = if charging {
             rgb(GREEN)
-        } else if gauge.is_some_and(|g| g >= 6) {
+        } else if level.is_some_and(|l| l <= 1) {
             rgb(RED)
-        } else if gauge == Some(5) {
+        } else if level == Some(2) {
             rgb(AMBER)
         } else {
             rgb(BLUE)
         };
-        let fill_frac = gauge
-            .map(|g| ((8.0 - g as f32) / 7.0).clamp(0.0, 1.0))
-            .unwrap_or(0.0);
-        let fill_width = (102.0 * fill_frac).max(if gauge.is_some() { 10.0 } else { 0.0 });
+        let fill_frac = level.map(|l| (l as f32 / 6.0).clamp(0.0, 1.0)).unwrap_or(0.0);
+        let fill_width = if level.unwrap_or(0) > 0 {
+            (102.0 * fill_frac).max(10.0)
+        } else {
+            0.0
+        };
 
         let (chip_bg, chip_fg, chip_text) = if tx.is_none() {
             (0xf3f4f6, MUTED, "无数据")
@@ -261,8 +263,8 @@ impl Render for PanelView {
             (0xf3f4f6, MUTED, "未充电")
         };
 
-        let gauge_text = match gauge {
-            Some(g) => format!("{g}/7"),
+        let gauge_text = match level {
+            Some(l) => format!("{l}/6"),
             None => "—".to_string(),
         };
         let tx_label = match tx {

@@ -46,7 +46,7 @@ fn tooltip_text(snap: &Snapshot) -> String {
     match (&snap.tx, snap.online) {
         (Some(tx), true) => {
             let charge = if tx.charging { "充电中" } else { "未充电" };
-            format!("DJI Mic Mini · TX{} {}/7 · {charge}", tx.unit, tx.gauge)
+            format!("DJI Mic Mini · TX{} {}/6 · {charge}", tx.unit, tx.level())
         }
         _ => "DJI Mic Mini · 未连接".into(),
     }
