@@ -251,12 +251,6 @@ impl Render for PanelView {
         } else {
             rgb(BLUE)
         };
-        let fill_frac = level.map(|l| (l as f32 / 6.0).clamp(0.0, 1.0)).unwrap_or(0.0);
-        let fill_width = if level.unwrap_or(0) > 0 {
-            (102.0 * fill_frac).max(10.0)
-        } else {
-            0.0
-        };
 
         let (chip_bg, chip_fg, chip_text) = if tx.is_none() {
             (0xf3f4f6, MUTED, "无数据")
@@ -334,21 +328,20 @@ impl Render for PanelView {
 
         let divider = || div().h(px(1.0)).my(px(6.0)).bg(rgb(DIVIDER)).flex_shrink_0();
 
-        let bar = div()
-            .w(px(102.0))
-            .h(px(12.0))
-            .rounded(px(5.0))
-            .bg(rgb(TRACK))
-            .overflow_hidden()
-            .when(fill_width > 0.0, |el| {
-                el.child(
-                    div()
-                        .h_full()
-                        .w(px(fill_width))
-                        .rounded(px(5.0))
-                        .bg(fill_color),
-                )
-            });
+        let filled = level.unwrap_or(0);
+        let empty_color = if level == Some(0) {
+            rgb(0xfecaca)
+        } else {
+            rgb(TRACK)
+        };
+        let dots = div()
+            .flex()
+            .items_center()
+            .gap(px(5.0))
+            .children((0..6).map(|i| {
+                let color = if i < filled { fill_color } else { empty_color };
+                div().size(px(11.0)).rounded(px(5.5)).bg(color)
+            }));
 
         let tx_section = div()
             .flex()
@@ -367,8 +360,8 @@ impl Render for PanelView {
                     .items_center()
                     .h(px(24.0))
                     .mt(px(4.0))
-                    .gap(px(8.0))
-                    .child(bar)
+                    .gap(px(10.0))
+                    .child(dots)
                     .child(
                         Label::new(gauge_text)
                             .text_size(px(16.0))
