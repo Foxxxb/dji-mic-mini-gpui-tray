@@ -14,6 +14,13 @@
 - **单实例**：重复启动会直接退出。
 - **断线重连**：接收器拔出或发射器关机后自动重连，状态实时刷新。
 
+## 使用说明
+
+- 左键点击任务栏上的电量胶囊或托盘图标：开合电量面板（面板锚定在任务栏组件上方）。
+- 面板内按 `Esc` 或点右上角 `✕`：收起面板；点「设置」打开设置窗口。
+- 右键任务栏电量胶囊或托盘图标：弹出菜单（显示面板 / 图标上显示电量数字 / 设置… / 退出）。
+- 设置窗口：开关「开机自启」，立即写入或删除 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `DjiMicMiniGpuiTray` 项。
+
 ## 电量档位
 
 DJI Mic Mini 接收器通过 USB 厂商接口 `MI_06` 推送的 v2 状态帧里，每个发射器的电量字段只有 3 个 bit（`(byte >> 2) & 0x07`），有效读数为 1–7（0 未出现过，视为不可达）：
@@ -60,6 +67,8 @@ cargo run -- --probe
 # {"unit":1,"gauge":2,"level":5,"charging":false}
 ```
 
+其中 `gauge` 是固件原始读数（1–7），`level` 是换算后的剩余格数（0–6）。
+
 运行测试：
 
 ```powershell
@@ -81,6 +90,8 @@ cargo test
 | `src/tray.rs` | 托盘图标与右键菜单（`tray-icon`）、托盘图标提升 |
 | `src/taskbar.rs` | 任务栏内嵌电量组件：`Shell_TrayWnd` 分层子窗口、6 个圆点表示剩余格数与状态配色、UI Automation 避让任务栏已有元素、鼠标交互 |
 | `src/panel.rs` | GPUI Kit 精简面板：渲染、锚定在任务栏组件上方、显示/隐藏与聚焦 |
+| `src/settings.rs` | GPUI Kit 设置窗口：开机自启开关 |
+| `src/autostart.rs` | 开机自启的注册表读写（当前用户 `Run` 项） |
 | `src/main.rs` | 单实例、启动流程、GPUI 窗口与事件循环 |
 
 ## 协议与致谢
