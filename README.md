@@ -53,11 +53,26 @@ DJI Mic Mini 接收器通过 USB 厂商接口 `MI_06` 推送的 v2 状态帧里�
 
 也就是说固件有 7 个有效读数，其中 7 表示"空/即将关机"，真正表示剩余电量的档位是 **6 档**，界面统一按 `x/6` 和 6 个圆点展示，**不做百分比估算**。充电位与档位相互独立（可能同时为"空电 + 充电中"）。接收器自身电量不在 v2 状态帧里（已知的 v1 心跳帧同样没有该字段），无法读取，界面也不显示。
 
+## 首次使用：绑定 WinUSB 驱动（只需一次）
+
+接收器的 `MI_06` 厂商接口在 Windows 下没有内置驱动，必须先用本仓库/安装目录里的 `driver/` 脚本把它绑定到系统自带的 `winusb.sys`，否则程序读不到设备（`--probe` 会报 `打开设备失败`）。
+
+1. 确认 DJI Mic Mini 接收器已通过 USB 插在电脑上。
+2. 打开 `driver` 目录（源码仓库里的 `driver/`，或安装目录 `G:\GoogleDownload\DJIMicMiniGPUITray\driver\`）。
+3. **右键 `install_winusb.bat` → 以管理员身份运行**。脚本会：生成本地自签名证书并信任 → 用 `djimic_winusb.inf` 把 `USB\VID_2CA3&PID_4011&MI_06` 绑定到 `winusb.sys` → 检查设备状态 → 尝试运行 `dji-mic-gpui-tray.exe --probe` 验证能读到电量。
+4. 之后直接双击桌面快捷方式即可运行。需要撤销绑定时，右键 `uninstall_winusb.bat` → 以管理员身份运行。
+
+说明：
+
+- 如果之前已经运行过原 Python 版 `DJIMicMiniTray-v1.0.0-win64\driver\install_winusb.bat`，驱动已经绑定，**不需要重复运行**，直接运行本程序即可。
+- 该驱动脚本只把接口重定向到微软自带的 `winusb.sys`，不会修改接收器固件，也不会改变设备上报的帧格式或电量字段。
+- `driver/` 下的脚本来自原项目 [dji-mic-mini-monitor](https://github.com/hogancv)（MIT License，见 `driver/LICENSE`），仅将安装后的验证步骤改为调用本项目的 `--probe`；本项目其余代码仍按 MITNC-1.1 授权。
+
 ## 环境要求
 
 - Windows 10 / 11 x64
 - DJI Mic Mini 接收器（一发一收 / 两发一收均可），USB 连接电脑
-- 接收器的厂商接口 `VID_2CA3 & PID_4011` 的 `MI_06` 需要绑定 **WinUSB** 驱动（Windows 默认没有该接口驱动；可用 Zadig 或原项目 `driver/` 目录下的脚本绑定）。音频与 HID 接口不受影响。
+- 接收器的厂商接口 `VID_2CA3 & PID_4011` 的 `MI_06` 需要绑定 **WinUSB** 驱动（Windows 默认没有该接口驱动；仓库和安装目录的 `driver/` 已附带一键绑定/卸载脚本，见下一节）。音频与 HID 接口不受影响。
 - 构建需要 Rust 工具链（stable，edition 2024）；若依赖编译需要 CMake，请确保 `cmake` 在 `PATH` 中。
 
 ## 构建与运行
@@ -109,13 +124,16 @@ cargo test
 | `src/settings.rs` | GPUI Kit 设置窗口：开机自启开关 |
 | `src/autostart.rs` | 开机自启的注册表读写（当前用户 `Run` 项） |
 | `src/main.rs` | 单实例、启动流程、GPUI 窗口与事件循环 |
+| `driver/` | 一键绑定/卸载 MI_06 的 WinUSB 驱动脚本（MIT，来自原项目） |
 
 ## 协议与致谢
 
-协议细节（USB 复合设备接口、状态帧长度与字段偏移、CRC16 参数、电量字段语义等）参考自 dji-mic-mini-monitor 项目及其 `docs/PROTOCOL.md`；本项目的 Rust 实现（WinUSB 访问、状态帧解析、任务栏组件、GPUI 面板）为独立编写，并已在本机设备上校验与 Python 基准读数一致。
+协议细节（USB 复合设备接口、状态帧长度与字段偏移、CRC16 参数、电量字段语义等）参考自 [dji-mic-mini-monitor](https://github.com/hogancv) 项目及其 `docs/PROTOCOL.md`；本项目的 Rust 实现（WinUSB 访问、状态帧解析、任务栏组件、GPUI 面板）为独立编写，并已在本机设备上校验与 Python 基准读数一致。
 
 任务栏内嵌组件的实现思路参考了 Argus 的做法：将分层子窗口挂到 `Shell_TrayWnd` 下，结合任务栏子窗口与 UI Automation 计算可用空隙并右对齐放置。
 
 ## License
 
 本项目采用 **MIT + No Capture License（MITNC-1.1）**，见 [LICENSE](LICENSE)。它是 source-available 许可证，不是 OSI 认证的开源许可证：在 MIT 式授权基础上，按行为排除以公开知识训练模型却限制公众研究、或对前沿模型做 VIP 门控的 AI 实验室（整改 30 天后权利恢复），并保留文本与数据挖掘权利（EU 2019/790 Art. 4(3)）。许可证文本来自 https://github.com/the-shop/mitnc 。
+
+例外：`driver/` 目录下的 WinUSB 绑定脚本来自原项目 dji-mic-mini-monitor，按 MIT License 授权（见 `driver/LICENSE`），不适用 MITNC-1.1。
