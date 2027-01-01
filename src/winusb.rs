@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
+
 //! DJI Mic Mini receiver status stream over WinUSB (interface MI_06).
 //!
 //! Protocol notes live in the original project's `docs/PROTOCOL.md`:

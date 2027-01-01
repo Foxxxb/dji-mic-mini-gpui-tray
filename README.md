@@ -1,5 +1,7 @@
 # DJI Mic Mini GPUI Tray
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
+
 在 Windows 任务栏上实时显示 DJI Mic Mini 发射器电量的桌面小工具，使用 Rust + [GPUI Kit](https://crates.io/crates/gpui-kit) 构建。
 
 任务栏里的电量胶囊直接嵌入 `Shell_TrayWnd`（与 Argus 等任务栏监控相同的做法），不是桌面右下角的悬浮窗；同时提供一个可开合的精简电量面板。
@@ -99,3 +101,7 @@ cargo test
 协议细节（USB 复合设备接口、状态帧长度与字段偏移、CRC16 参数、电量字段语义等）参考自 dji-mic-mini-monitor 项目及其 `docs/PROTOCOL.md`；本项目的 Rust 实现（WinUSB 访问、状态帧解析、任务栏组件、GPUI 面板）为独立编写，并已在本机设备上校验与 Python 基准读数一致。
 
 任务栏内嵌组件的实现思路参考了 Argus 的做法：将分层子窗口挂到 `Shell_TrayWnd` 下，结合任务栏子窗口与 UI Automation 计算可用空隙并右对齐放置。
+
+## License
+
+本项目采用 **MIT + No Capture License（MITNC-1.1）**，见 [LICENSE](LICENSE)。它是 source-available 许可证，不是 OSI 认证的开源许可证：在 MIT 式授权基础上，按行为排除以公开知识训练模型却限制公众研究、或对前沿模型做 VIP 门控的 AI 实验室（整改 30 天后权利恢复），并保留文本与数据挖掘权利（EU 2019/790 Art. 4(3)）。许可证文本来自 https://github.com/the-shop/mitnc 。

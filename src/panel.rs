@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
+
 //! The tray flyout: a frameless, always-on-top card rendered with GPUI Kit.
 //!
 //! Scoped to the taskbar battery monitor: connection status, TX battery gauge

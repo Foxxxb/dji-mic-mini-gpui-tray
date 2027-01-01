@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
+
 //! Windows notification-area (taskbar tray) icon and context menu.
 //!
 //! The tray icon owns a hidden Win32 window, so it lives on a dedicated thread

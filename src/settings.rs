@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
+
 //! Settings flyout: a compact card with the start-with-Windows toggle.
 
 use gpui_kit::component::button::{Button, ButtonVariants};

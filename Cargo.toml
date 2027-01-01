@@ -3,6 +3,7 @@ name = "dji-mic-gpui-tray"
 version = "0.1.0"
 edition = "2024"
 description = "DJI Mic Mini taskbar battery monitor built with GPUI Kit"
+license-file = "LICENSE"
 
 [dependencies]
 gpui-kit = "1.2.0"

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.1
+// Rights-Reserved: TDM reserved under EU 2019/790 Art. 4(3), subject to LICENSE
+
 //! Battery badge embedded directly in the Windows taskbar, Argus-style.
 //!
 //! The badge is a layered child window of the primary taskbar
