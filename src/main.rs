@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod icon;
 mod panel;
 mod reader;
+mod settings;
 mod state;
 mod taskbar;
 mod tray;
@@ -17,6 +19,7 @@ use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 
 use crate::panel::{PANEL_H, PANEL_W, PanelView};
+use crate::settings::{SETTINGS_H, SETTINGS_W, SettingsView};
 use crate::state::{SharedState, SharedUi, load_ui, state_file};
 use crate::tray::AppEvent;
 use crate::winusb::{Device, FrameCheck, ReadOutcome, TxInfo, decode_status, frame_check, is_status_frame};
@@ -39,6 +42,7 @@ fn main() {
     let quit = Arc::new(AtomicBool::new(false));
     let menu_requested = Arc::new(AtomicBool::new(false));
     let (events_tx, events_rx) = smol::channel::unbounded::<AppEvent>();
+    let panel_events = events_tx.clone();
     taskbar::spawn(shared.clone(), events_tx.clone(), menu_requested.clone());
     tray::spawn(
         shared.clone(),
@@ -74,15 +78,38 @@ fn main() {
             let opened = {
                 let shared = shared.clone();
                 gpui_kit::open_window(options, cx, move |window, cx| {
-                    cx.new(|cx| PanelView::new(window, cx, shared.clone()))
+                    cx.new(|cx| PanelView::new(window, cx, shared.clone(), panel_events.clone()))
                 })
             };
+
+            let (sx, sy) = default_settings_position(cx);
+            let settings_options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: point(px(sx), px(sy)),
+                    size: size(px(SETTINGS_W), px(SETTINGS_H)),
+                })),
+                titlebar: None,
+                kind: WindowKind::PopUp,
+                focus: false,
+                show: false,
+                is_movable: false,
+                is_resizable: false,
+                is_minimizable: false,
+                window_background: WindowBackgroundAppearance::Transparent,
+                ..Default::default()
+            };
+            let opened_settings = gpui_kit::open_window(settings_options, cx, move |window, cx| {
+                cx.new(|cx| SettingsView::new(window, cx))
+            });
 
             let shared = shared.clone();
             let quit = quit.clone();
             cx.spawn(async move |cx| {
                 let opened_res = opened.await;
                 let Ok((handle, view)) = opened_res else {
+                    return;
+                };
+                let Ok((settings_handle, settings_view)) = opened_settings.await else {
                     return;
                 };
                 while let Ok(event) = events_rx.recv().await {
@@ -101,6 +128,25 @@ fn main() {
                                 eprintln!("toggle update failed: {e:?}");
                             }
                             let _ = view.update(cx, |_, cx| cx.notify());
+                        }
+                        AppEvent::OpenSettings => {
+                            let res = settings_handle.update(cx, |_, window, cx| {
+                                if panel::is_panel_visible(window) {
+                                    panel::hide_panel_window(window);
+                                } else {
+                                    let anchor =
+                                        shared.widget_rect().or_else(|| shared.tray_rect());
+                                    settings::show_settings_above_tray(window, cx, anchor);
+                                    let _ = settings_view.update(cx, |view, cx| {
+                                        view.refresh(cx);
+                                        view.focus(window, cx);
+                                    });
+                                }
+                            });
+                            if let Err(e) = res {
+                                eprintln!("settings update failed: {e:?}");
+                            }
+                            let _ = settings_view.update(cx, |_, cx| cx.notify());
                         }
                         AppEvent::Quit => {
                             quit.store(true, Ordering::Relaxed);
@@ -121,6 +167,18 @@ fn default_dock_position(cx: &App) -> (f32, f32) {
         let top = visible.origin.y.as_f32();
         let x = left + visible.size.width.as_f32() - PANEL_W - 12.0;
         let y = top + visible.size.height.as_f32() - PANEL_H - 12.0;
+        return (x.max(left), y.max(top));
+    }
+    (100.0, 100.0)
+}
+
+fn default_settings_position(cx: &App) -> (f32, f32) {
+    if let Some(display) = cx.primary_display() {
+        let visible = display.visible_bounds();
+        let left = visible.origin.x.as_f32();
+        let top = visible.origin.y.as_f32();
+        let x = left + visible.size.width.as_f32() - SETTINGS_W - 12.0;
+        let y = top + visible.size.height.as_f32() - SETTINGS_H - 12.0;
         return (x.max(left), y.max(top));
     }
     (100.0, 100.0)

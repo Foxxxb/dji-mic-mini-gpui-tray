@@ -24,6 +24,7 @@ use crate::state::{IconStyle, SharedState, SharedUi, Snapshot, save_ui};
 #[derive(Debug, Clone)]
 pub enum AppEvent {
     TogglePanel,
+    OpenSettings,
     Quit,
 }
 
@@ -119,6 +120,9 @@ fn run(
         "show" => {
             let _ = menu_events.try_send(AppEvent::TogglePanel);
         }
+        "settings" => {
+            let _ = menu_events.try_send(AppEvent::OpenSettings);
+        }
         "quit" => {
             let _ = menu_events.try_send(AppEvent::Quit);
         }
@@ -140,9 +144,16 @@ fn run(
         initial_style == IconStyle::Digits,
         None,
     );
+    let settings_item = MenuItem::with_id("settings", "设置…", true, None);
     let separator = PredefinedMenuItem::separator();
     let quit_item = MenuItem::with_id("quit", "退出", true, None);
-    if let Err(err) = menu.append_items(&[&show_item, &digits_item, &separator, &quit_item]) {
+    if let Err(err) = menu.append_items(&[
+        &show_item,
+        &digits_item,
+        &settings_item,
+        &separator,
+        &quit_item,
+    ]) {
         eprintln!("tray menu build failed: {err}");
         return;
     }

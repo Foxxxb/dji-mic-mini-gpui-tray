@@ -23,6 +23,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::state::{SharedState, Snapshot, StatusKind};
+use crate::tray::AppEvent;
 
 /// Logical window size, including a 10px transparent margin for the shadow.
 pub const PANEL_W: f32 = 316.0;
@@ -47,10 +48,16 @@ pub struct PanelView {
     shared: Arc<SharedState>,
     snapshot: Snapshot,
     focus_handle: FocusHandle,
+    events: smol::channel::Sender<AppEvent>,
 }
 
 impl PanelView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>, shared: Arc<SharedState>) -> Self {
+    pub fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        shared: Arc<SharedState>,
+        events: smol::channel::Sender<AppEvent>,
+    ) -> Self {
         let snapshot = shared.snapshot();
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
@@ -78,6 +85,7 @@ impl PanelView {
             shared,
             snapshot,
             focus_handle,
+            events,
         }
     }
 
@@ -111,10 +119,21 @@ pub fn hide_panel_window(window: &Window) {
     }
 }
 
-/// Shows the panel anchored above the taskbar widget (or tray icon): the
+/// Shows the panel anchored above the taskbar widget (or tray icon).
+pub fn show_panel_above_tray(window: &mut Window, cx: &mut App, anchor: Option<[f32; 4]>) {
+    show_window_above_tray(window, cx, anchor, PANEL_W, PANEL_H);
+}
+
+/// Shows a card window anchored above the taskbar widget (or tray icon): the
 /// card's right edge lines up with the anchor and its bottom sits just above
 /// the taskbar. Falls back to the work-area corner when the anchor is unknown.
-pub fn show_panel_above_tray(window: &mut Window, cx: &mut App, anchor: Option<[f32; 4]>) {
+pub fn show_window_above_tray(
+    window: &mut Window,
+    cx: &mut App,
+    anchor: Option<[f32; 4]>,
+    logical_w: f32,
+    logical_h: f32,
+) {
     let Some(hwnd) = hwnd_of(window) else {
         return;
     };
@@ -140,8 +159,8 @@ pub fn show_panel_above_tray(window: &mut Window, cx: &mut App, anchor: Option<[
     // content size exact when moving and resizing the window ourselves.
     let extra_w = ((outer.right - outer.left) - (client.right - client.left)).max(0) as f32;
     let extra_h = ((outer.bottom - outer.top) - (client.bottom - client.top)).max(0) as f32;
-    let outer_w = (PANEL_W * scale + extra_w).round() as i32;
-    let outer_h = (PANEL_H * scale + extra_h).round() as i32;
+    let outer_w = (logical_w * scale + extra_w).round() as i32;
+    let outer_h = (logical_h * scale + extra_h).round() as i32;
 
     let visible = window.display(cx).map(|d| d.visible_bounds());
     let (mut left, mut top);
@@ -151,8 +170,8 @@ pub fn show_panel_above_tray(window: &mut Window, cx: &mut App, anchor: Option<[
         left = outer_right - outer_w as f32;
         top = outer_bottom - outer_h as f32;
     } else if let Some(v) = &visible {
-        left = (v.origin.x.as_f32() + v.size.width.as_f32() - PANEL_W - 12.0) * scale;
-        top = (v.origin.y.as_f32() + v.size.height.as_f32() - PANEL_H - 12.0) * scale;
+        left = (v.origin.x.as_f32() + v.size.width.as_f32() - logical_w - 12.0) * scale;
+        top = (v.origin.y.as_f32() + v.size.height.as_f32() - logical_h - 12.0) * scale;
     } else {
         left = 100.0;
         top = 100.0;
@@ -280,11 +299,26 @@ impl Render for PanelView {
                     .text_color(rgb(TEXT)),
             )
             .child(
-                Button::new("close-panel")
-                    .ghost()
-                    .compact()
-                    .label("✕")
-                    .on_click(cx.listener(|this, _, window, cx| this.hide(window, cx))),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.0))
+                    .child(
+                        Button::new("open-settings")
+                            .ghost()
+                            .compact()
+                            .label("设置")
+                            .on_click(cx.listener(|this, _, _window, _cx| {
+                                let _ = this.events.try_send(AppEvent::OpenSettings);
+                            })),
+                    )
+                    .child(
+                        Button::new("close-panel")
+                            .ghost()
+                            .compact()
+                            .label("✕")
+                            .on_click(cx.listener(|this, _, window, cx| this.hide(window, cx))),
+                    ),
             );
 
         let status_row = div()
