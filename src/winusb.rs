@@ -31,14 +31,11 @@ use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 const BULK_IN: u8 = 0x86;
 
-/// 3-bit gauge: 1 = full, 7 = about to shut off. Percent is an estimate only.
-const GAUGE_PCT: [Option<u8>; 8] = [None, Some(100), Some(85), Some(70), Some(55), Some(40), Some(20), Some(5)];
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TxInfo {
     pub unit: u8,
+    /// 3-bit firmware gauge: 1 = full, 7 = about to shut off.
     pub gauge: u8,
-    pub percent: Option<u8>,
     pub charging: bool,
 }
 
@@ -289,7 +286,6 @@ pub fn decode_status(fr: &[u8]) -> Vec<TxInfo> {
         out.push(TxInfo {
             unit: slot[1],
             gauge: code,
-            percent: GAUGE_PCT.get(code as usize).copied().flatten(),
             charging: slot[7] & 0x02 != 0,
         });
     }
@@ -320,7 +316,7 @@ mod tests {
         let tx = decode_status(&fr);
         assert_eq!(
             tx,
-            vec![TxInfo { unit: 1, gauge: 4, percent: Some(55), charging: true }]
+            vec![TxInfo { unit: 1, gauge: 4, charging: true }]
         );
         assert_eq!(frame_check(&fr[..40]), FrameCheck::Incomplete(86));
     }

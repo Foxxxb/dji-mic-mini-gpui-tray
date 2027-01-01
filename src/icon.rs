@@ -1,7 +1,7 @@
 //! Tray icon artwork, rasterized into a 64x64 RGBA bitmap.
 //!
 //! Two styles, mirroring the original Python tray widget:
-//! - Digits: a coloured badge with the battery percentage drawn as 3x5 pixel digits
+//! - Digits: a coloured badge with the firmware gauge (`2/7`) drawn as 3x5 pixel digits
 //! - Battery: a battery outline with a fill proportional to the 7-step gauge
 //!
 //! Everything is drawn with signed-distance shapes at 4x supersampling and
@@ -38,6 +38,7 @@ const DIGITS: &[(char, [&str; 5])] = &[
     ('8', ["111", "101", "111", "101", "111"]),
     ('9', ["111", "101", "111", "001", "111"]),
     ('-', ["000", "000", "111", "000", "000"]),
+    ('/', ["001", "001", "010", "100", "100"]),
 ];
 
 struct Canvas {
@@ -177,35 +178,29 @@ impl Canvas {
 }
 
 /// Returns 64x64 RGBA pixels for the tray icon.
-pub fn render(
-    style: IconStyle,
-    pct: Option<u8>,
-    gauge: Option<u8>,
-    charging: bool,
-    offline: bool,
-) -> Vec<u8> {
+pub fn render(style: IconStyle, gauge: Option<u8>, charging: bool, offline: bool) -> Vec<u8> {
     match style {
-        IconStyle::Digits => digits_icon(pct, charging, offline),
+        IconStyle::Digits => digits_icon(gauge, charging, offline),
         IconStyle::Battery => battery_icon(gauge, charging, offline),
     }
 }
 
-fn digits_icon(pct: Option<u8>, charging: bool, offline: bool) -> Vec<u8> {
+fn digits_icon(gauge: Option<u8>, charging: bool, offline: bool) -> Vec<u8> {
     let mut c = Canvas::new();
-    let (bg, fg, label) = if offline || pct.is_none() {
-        (GRAY_BG, GRAY_FG, "--".to_string())
-    } else {
-        let pct = pct.unwrap();
-        let bg = if charging {
-            GREEN
-        } else if pct <= 15 {
-            RED
-        } else if pct <= 35 {
-            AMBER
-        } else {
-            BLUE
-        };
-        (bg, [0xff, 0xff, 0xff], pct.to_string())
+    let (bg, fg, label) = match (offline, gauge) {
+        (false, Some(g)) => {
+            let bg = if charging {
+                GREEN
+            } else if g >= 6 {
+                RED
+            } else if g == 5 {
+                AMBER
+            } else {
+                BLUE
+            };
+            (bg, [0xff, 0xff, 0xff], format!("{g}/7"))
+        }
+        _ => (GRAY_BG, GRAY_FG, "--".to_string()),
     };
 
     c.rounded_rect(0.0, 0.0, 64.0, 64.0, 15.0, None, bg);
@@ -270,7 +265,7 @@ mod tests {
 
     #[test]
     fn renders_opaque_badge_for_digits() {
-        let px = render(IconStyle::Digits, Some(85), Some(2), false, false);
+        let px = render(IconStyle::Digits, Some(2), false, false);
         assert_eq!(px.len(), 64 * 64 * 4);
         // Centre of the badge must be opaque; the rounded corner transparent.
         let center = (32 * 64 + 32) * 4;
@@ -280,7 +275,7 @@ mod tests {
 
     #[test]
     fn offline_badge_is_gray() {
-        let px = render(IconStyle::Digits, None, None, false, true);
+        let px = render(IconStyle::Digits, None, false, true);
         let center = (8 * 64 + 8) * 4;
         assert_eq!(&px[center..center + 3], &GRAY_BG);
     }

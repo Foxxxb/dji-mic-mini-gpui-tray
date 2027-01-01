@@ -1,9 +1,8 @@
 //! The tray flyout: a frameless, always-on-top card rendered with GPUI Kit.
 //!
-//! Mirrors the original tkinter widget (296x208 light card) but scoped to the
-//! taskbar battery monitor: connection status, TX battery gauge, smoothed
-//! percentage estimate, charging state and the last update time. The card is
-//! anchored above the taskbar tray icon, like a system flyout.
+//! Scoped to the taskbar battery monitor: connection status, TX battery gauge
+//! (the firmware's 7 steps), charging state and the last update time. The card
+//! is anchored above the taskbar tray icon, like a system flyout.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -238,7 +237,6 @@ impl Render for PanelView {
         };
 
         let gauge = tx.map(|t| t.gauge);
-        let pct = snap.percent_est.or_else(|| tx.and_then(|t| t.percent));
         let charging = tx.is_some_and(|t| t.charging);
 
         let fill_color = if charging {
@@ -266,10 +264,6 @@ impl Render for PanelView {
         let gauge_text = match gauge {
             Some(g) => format!("{g}/7"),
             None => "—".to_string(),
-        };
-        let pct_text = match pct {
-            Some(p) => format!("~{p}%"),
-            None => String::new(),
         };
         let tx_label = match tx {
             Some(t) => format!("发射器 TX{}", t.unit),
@@ -375,11 +369,6 @@ impl Render for PanelView {
                             .text_size(px(16.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(TEXT)),
-                    )
-                    .child(
-                        Label::new(pct_text)
-                            .text_size(px(12.0))
-                            .text_color(rgb(MUTED)),
                     )
                     .child(div().flex_1())
                     .child(

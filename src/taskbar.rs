@@ -31,11 +31,9 @@ use windows::Win32::UI::Accessibility::{
 use windows::core::Interface;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CLIP_DEFAULT_PRECIS,
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DeleteDC, DeleteObject,
-    DIB_RGB_COLORS, DT_LEFT, DT_NOCLIP, DT_SINGLELINE, DT_VCENTER, DrawTextW, FW_SEMIBOLD,
-    GetDC, GetTextExtentPoint32W, GetWindowRgnBox, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS,
-    ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
+    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC,
+    GetWindowRgnBox, HDC, HGDIOBJ, ReleaseDC, SelectObject,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -276,7 +274,6 @@ impl TaskbarWidget {
         let light = theme.light();
         let sig = DrawSig {
             online: snap.online,
-            percent: snap.percent_est.or_else(|| snap.tx.as_ref().and_then(|t| t.percent)),
             gauge: snap.tx.as_ref().map(|t| t.gauge),
             charging: snap.tx.as_ref().is_some_and(|t| t.charging),
             hover,
@@ -737,7 +734,6 @@ impl Drop for Surface {
 #[derive(Clone, PartialEq, Eq)]
 struct DrawSig {
     online: bool,
-    percent: Option<u8>,
     gauge: Option<u8>,
     charging: bool,
     hover: bool,
@@ -749,43 +745,27 @@ struct Metrics {
     width: i32,
     height: i32,
     pad: i32,
-    icon_w: i32,
-    icon_h: i32,
+    dot: i32,
     gap: i32,
-    font_px: i32,
-    text: String,
 }
 
-fn label_text(sig: &DrawSig) -> String {
-    match (sig.online, sig.percent) {
-        (true, Some(p)) => format!("{p}%"),
-        _ => "--%".to_string(),
-    }
-}
-
-fn metrics(sig: &DrawSig, scale: f32) -> Metrics {
+fn metrics(scale: f32) -> Metrics {
     let height = (32.0 * scale).round().max(16.0) as i32;
-    let pad = (7.0 * scale).round().max(3.0) as i32;
-    let icon_w = (21.0 * scale).round().max(12.0) as i32;
-    let icon_h = (11.0 * scale).round().max(6.0) as i32;
-    let gap = (5.0 * scale).round().max(2.0) as i32;
-    let font_px = (13.0 * scale).round().max(9.0) as i32;
-    let text = label_text(sig);
-    let text_w = measure_text(&text, font_px);
+    let pad = (10.0 * scale).round().max(4.0) as i32;
+    let dot = (7.0 * scale).round().max(4.0) as i32;
+    let gap = (4.0 * scale).round().max(2.0) as i32;
+    let width = pad + 7 * dot + 6 * gap + pad;
     Metrics {
-        width: pad + icon_w + gap + text_w + pad,
+        width,
         height,
         pad,
-        icon_w,
-        icon_h,
+        dot,
         gap,
-        font_px,
-        text,
     }
 }
 
-fn widget_size(sig: &DrawSig, scale: f32) -> (i32, i32) {
-    let m = metrics(sig, scale);
+fn widget_size(_sig: &DrawSig, scale: f32) -> (i32, i32) {
+    let m = metrics(scale);
     (m.width, m.height)
 }
 
@@ -793,7 +773,7 @@ fn render_widget(sig: &DrawSig, width: i32, height: i32, scale: f32) -> Vec<u8> 
     let w = width as usize;
     let h = height as usize;
     let mut buf = vec![0u8; w * h * 4];
-    let m = metrics(sig, scale);
+    let m = metrics(scale);
 
     let ink: [u8; 3] = if sig.light { [0x1a, 0x1a, 0x1a] } else { [0xff, 0xff, 0xff] };
     let hover_rgb: [u8; 3] = if sig.light { [0x00, 0x00, 0x00] } else { [0xff, 0xff, 0xff] };
@@ -812,10 +792,8 @@ fn render_widget(sig: &DrawSig, width: i32, height: i32, scale: f32) -> Vec<u8> 
     let low_color: [u8; 3] = if sig.light { [0xc4, 0x2b, 0x1c] } else { [0xff, 0x6b, 0x6b] };
     let medium_color: [u8; 3] = if sig.light { [0xc2, 0x7a, 0x00] } else { [0xf4, 0xb4, 0x46] };
 
-    let low = sig.online && (sig.gauge.is_some_and(|g| g >= 6) || sig.percent.is_some_and(|p| p <= 15));
-    let medium = sig.online
-        && !low
-        && (sig.gauge == Some(5) || sig.percent.is_some_and(|p| p <= 35));
+    let low = sig.online && sig.gauge.is_some_and(|g| g >= 6);
+    let medium = sig.online && !low && sig.gauge == Some(5);
 
     let accent = if !sig.online {
         ink
@@ -829,14 +807,6 @@ fn render_widget(sig: &DrawSig, width: i32, height: i32, scale: f32) -> Vec<u8> 
         normal_fill
     };
     let accent_alpha = if sig.online { 1.0 } else { 0.55 };
-    let text_rgb = if !sig.online {
-        ink
-    } else if low {
-        low_color
-    } else {
-        ink
-    };
-    let text_alpha = if sig.online { 1.0 } else { 0.6 };
 
     fill_round_rect(
         &mut buf,
@@ -851,67 +821,54 @@ fn render_widget(sig: &DrawSig, width: i32, height: i32, scale: f32) -> Vec<u8> 
         pill_alpha,
     );
 
-    // Battery glyph
-    let ix = m.pad as f32;
-    let iy = ((height - m.icon_h) / 2) as f32;
-    let iw = m.icon_w as f32;
-    let ih = m.icon_h as f32;
-    let outline = (1.5 * scale).max(1.0);
-    let radius = (2.6 * scale).max(1.0);
-    stroke_round_rect(&mut buf, w, h, ix, iy, ix + iw, iy + ih, radius, outline, ink, 0.9 * accent_alpha);
-    // cap
-    fill_round_rect(
-        &mut buf,
-        w,
-        h,
-        ix + iw + scale,
-        iy + ih * 0.28,
-        ix + iw + 3.0 * scale,
-        iy + ih * 0.72,
-        scale,
-        ink,
-        0.9 * accent_alpha,
-    );
-    let inset = outline + 1.6 * scale;
-    let (tx0, ty0, tx1, ty1) = (ix + inset, iy + inset, ix + iw - inset, iy + ih - inset);
-    fill_round_rect(&mut buf, w, h, tx0, ty0, tx1, ty1, scale, ink, 0.16);
-    if sig.online {
-        if let Some(gauge) = sig.gauge {
-            let frac = ((8.0 - gauge as f32) / 7.0).clamp(0.0, 1.0);
-            let fill_w = (tx1 - tx0) * frac;
-            if fill_w >= 1.0 {
-                let fx1 = tx0 + fill_w.max(2.0 * scale).min(tx1 - tx0);
-                fill_round_rect(&mut buf, w, h, tx0, ty0, fx1, ty1, scale, accent, accent_alpha);
-            }
+    // Seven dots, one per firmware gauge step: gauge 1 (full) lights all seven,
+    // gauge 7 (about to shut off) leaves only one lit.
+    let filled = if sig.online {
+        sig.gauge
+            .map(|g| 8u8.saturating_sub(g).min(7))
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let cy = height as f32 / 2.0;
+    let r = m.dot as f32 / 2.0;
+    for i in 0..7u8 {
+        let cx = m.pad as f32 + r + i as f32 * (m.dot + m.gap) as f32;
+        if i < filled {
+            fill_circle(&mut buf, w, h, cx, cy, r, accent, accent_alpha);
+        } else {
+            fill_circle(&mut buf, w, h, cx, cy, r, ink, 0.18);
         }
-    }
-    if sig.charging {
-        let bolt = [
-            (11.4, 0.6),
-            (6.6, 6.4),
-            (10.1, 6.4),
-            (8.4, 11.0),
-            (13.8, 4.9),
-            (10.3, 4.9),
-            (12.3, 0.6),
-        ];
-        let pts: Vec<(f32, f32)> = bolt
-            .iter()
-            .map(|&(x, y)| (ix + x * scale * (iw / (21.0 * scale)), iy + y * scale * (ih / (11.0 * scale))))
-            .collect();
-        let bolt_rgb = if sig.light { [0xff, 0xff, 0xff] } else { [0x0b, 0x1a, 0x10] };
-        fill_polygon(&mut buf, w, h, &pts, bolt_rgb, 0.95);
-    }
-
-    // Text
-    let mask = rasterize_text(&m.text, m.font_px);
-    if mask.width > 0 {
-        let ox = m.pad + m.icon_w + m.gap;
-        let oy = (height - mask.height) / 2;
-        blend_mask(&mut buf, w, h, ox, oy, &mask, text_rgb, text_alpha);
     }
 
     buf
+}
+
+fn fill_circle(
+    buf: &mut [u8],
+    w: usize,
+    h: usize,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    rgb: [u8; 3],
+    alpha: f32,
+) {
+    let min_x = ((cx - r).floor() as i32 - 1).max(0);
+    let min_y = ((cy - r).floor() as i32 - 1).max(0);
+    let max_x = ((cx + r).ceil() as i32 + 1).min(w as i32 - 1);
+    let max_y = ((cy + r).ceil() as i32 + 1).min(h as i32 - 1);
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let dx = x as f32 + 0.5 - cx;
+            let dy = y as f32 + 0.5 - cy;
+            let d = (dx * dx + dy * dy).sqrt() - r;
+            let coverage = (0.5 - d).clamp(0.0, 1.0);
+            if coverage > 0.0 {
+                blend(buf, w, h, x, y, rgb, alpha * coverage);
+            }
+        }
+    }
 }
 
 fn blend(buf: &mut [u8], w: usize, h: usize, x: i32, y: i32, rgb: [u8; 3], alpha: f32) {
@@ -961,218 +918,6 @@ fn fill_round_rect(
             let coverage = (0.5 - d).clamp(0.0, 1.0);
             if coverage > 0.0 {
                 blend(buf, w, h, x, y, rgb, alpha * coverage);
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn stroke_round_rect(
-    buf: &mut [u8],
-    w: usize,
-    h: usize,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    r: f32,
-    stroke: f32,
-    rgb: [u8; 3],
-    alpha: f32,
-) {
-    let min_x = (x0.floor() as i32 - 1).max(0);
-    let min_y = (y0.floor() as i32 - 1).max(0);
-    let max_x = (x1.ceil() as i32 + 1).min(w as i32 - 1);
-    let max_y = (y1.ceil() as i32 + 1).min(h as i32 - 1);
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            let d = sdf_round_rect(x as f32 + 0.5, y as f32 + 0.5, x0, y0, x1, y1, r);
-            let outer = (0.5 - d).clamp(0.0, 1.0);
-            let inner = (0.5 + d + stroke).clamp(0.0, 1.0);
-            let coverage = outer.min(inner);
-            if coverage > 0.0 {
-                blend(buf, w, h, x, y, rgb, alpha * coverage);
-            }
-        }
-    }
-}
-
-fn fill_polygon(buf: &mut [u8], w: usize, h: usize, pts: &[(f32, f32)], rgb: [u8; 3], alpha: f32) {
-    let min_x = pts.iter().map(|p| p.0).fold(f32::MAX, f32::min).floor() as i32 - 1;
-    let max_x = pts.iter().map(|p| p.0).fold(f32::MIN, f32::max).ceil() as i32 + 1;
-    let min_y = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min).floor() as i32 - 1;
-    let max_y = pts.iter().map(|p| p.1).fold(f32::MIN, f32::max).ceil() as i32 + 1;
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            let mut hits = 0;
-            for sy in [0.25f32, 0.75] {
-                for sx in [0.25f32, 0.75] {
-                    if point_in_polygon(x as f32 + sx, y as f32 + sy, pts) {
-                        hits += 1;
-                    }
-                }
-            }
-            if hits > 0 {
-                blend(buf, w, h, x, y, rgb, alpha * hits as f32 / 4.0);
-            }
-        }
-    }
-}
-
-fn point_in_polygon(x: f32, y: f32, pts: &[(f32, f32)]) -> bool {
-    let mut inside = false;
-    let mut j = pts.len() - 1;
-    for i in 0..pts.len() {
-        let (xi, yi) = pts[i];
-        let (xj, yj) = pts[j];
-        if ((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
-            inside = !inside;
-        }
-        j = i;
-    }
-    inside
-}
-
-struct TextMask {
-    width: i32,
-    height: i32,
-    cov: Vec<u8>,
-}
-
-fn create_font(px: i32) -> HFONT {
-    let face = wide("Segoe UI");
-    unsafe {
-        CreateFontW(
-            -px,
-            0,
-            0,
-            0,
-            FW_SEMIBOLD as i32,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET as u32,
-            OUT_DEFAULT_PRECIS as u32,
-            CLIP_DEFAULT_PRECIS as u32,
-            ANTIALIASED_QUALITY as u32,
-            0,
-            face.as_ptr(),
-        )
-    }
-}
-
-fn measure_text(text: &str, px: i32) -> i32 {
-    unsafe {
-        let dc = CreateCompatibleDC(null_mut());
-        if dc.is_null() {
-            return px * text.chars().count() as i32 / 2;
-        }
-        let font = create_font(px);
-        let old = SelectObject(dc, font);
-        let units: Vec<u16> = text.encode_utf16().collect();
-        let mut size = SIZE { cx: 0, cy: 0 };
-        GetTextExtentPoint32W(dc, units.as_ptr(), units.len() as i32, &mut size);
-        SelectObject(dc, old);
-        DeleteObject(font);
-        DeleteDC(dc);
-        size.cx.max(1)
-    }
-}
-
-fn rasterize_text(text: &str, px: i32) -> TextMask {
-    let text_w = measure_text(text, px);
-    let width = text_w + 4;
-    let height = px * 2;
-    unsafe {
-        let dc = CreateCompatibleDC(null_mut());
-        if dc.is_null() {
-            return TextMask {
-                width: 0,
-                height: 0,
-                cov: Vec::new(),
-            };
-        }
-        let mut info: BITMAPINFO = std::mem::zeroed();
-        info.bmiHeader = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            biHeight: -height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB,
-            biSizeImage: 0,
-            biXPelsPerMeter: 0,
-            biYPelsPerMeter: 0,
-            biClrUsed: 0,
-            biClrImportant: 0,
-        };
-        let mut bits: *mut c_void = null_mut();
-        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-        if bitmap.is_null() || bits.is_null() {
-            DeleteDC(dc);
-            return TextMask {
-                width: 0,
-                height: 0,
-                cov: Vec::new(),
-            };
-        }
-        let old = SelectObject(dc, bitmap);
-        std::ptr::write_bytes(bits as *mut u8, 0, (width * height * 4) as usize);
-        let font = create_font(px);
-        let old_font = SelectObject(dc, font);
-        SetBkMode(dc, TRANSPARENT as i32);
-        SetBkColor(dc, 0);
-        SetTextColor(dc, 0x00ff_ffff);
-        let units: Vec<u16> = text.encode_utf16().collect();
-        let mut rect = RECT {
-            left: 0,
-            top: 0,
-            right: width,
-            bottom: height,
-        };
-        DrawTextW(
-            dc,
-            units.as_ptr(),
-            units.len() as i32,
-            &mut rect,
-            DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOCLIP,
-        );
-        let bytes = std::slice::from_raw_parts(bits as *const u8, (width * height * 4) as usize);
-        let mut cov = vec![0u8; (width * height) as usize];
-        for (i, c) in cov.iter_mut().enumerate() {
-            let b = bytes[i * 4];
-            let g = bytes[i * 4 + 1];
-            let r = bytes[i * 4 + 2];
-            *c = r.max(g).max(b);
-        }
-        SelectObject(dc, old_font);
-        DeleteObject(font);
-        SelectObject(dc, old);
-        DeleteObject(bitmap);
-        DeleteDC(dc);
-        TextMask {
-            width,
-            height,
-            cov,
-        }
-    }
-}
-
-fn blend_mask(
-    buf: &mut [u8],
-    w: usize,
-    h: usize,
-    ox: i32,
-    oy: i32,
-    mask: &TextMask,
-    rgb: [u8; 3],
-    alpha: f32,
-) {
-    for y in 0..mask.height {
-        for x in 0..mask.width {
-            let c = mask.cov[(y * mask.width + x) as usize];
-            if c > 0 {
-                blend(buf, w, h, ox + x, oy + y, rgb, alpha * c as f32 / 255.0);
             }
         }
     }

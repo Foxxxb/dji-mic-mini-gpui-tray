@@ -45,16 +45,8 @@ pub fn spawn(
 fn tooltip_text(snap: &Snapshot) -> String {
     match (&snap.tx, snap.online) {
         (Some(tx), true) => {
-            let pct = snap
-                .percent_est
-                .or(tx.percent)
-                .map(|p| format!("~{p}%"))
-                .unwrap_or_else(|| "~?%".into());
             let charge = if tx.charging { "充电中" } else { "未充电" };
-            format!(
-                "DJI Mic Mini · TX{} {}/7 {pct} · {charge}",
-                tx.unit, tx.gauge
-            )
+            format!("DJI Mic Mini · TX{} {}/7 · {charge}", tx.unit, tx.gauge)
         }
         _ => "DJI Mic Mini · 未连接".into(),
     }
@@ -158,7 +150,7 @@ fn run(
         return;
     }
 
-    let initial_rgba = render(initial_style, None, None, false, true);
+    let initial_rgba = render(initial_style, None, false, true);
     let initial_icon = match Icon::from_rgba(initial_rgba, ICON_SIZE, ICON_SIZE) {
         Ok(icon) => icon,
         Err(err) => {
@@ -183,8 +175,8 @@ fn run(
         }
     };
 
-    // (style, offline, pct, gauge, charging)
-    let mut last_icon: Option<(IconStyle, bool, Option<u8>, Option<u8>, bool)> = None;
+    // (style, offline, gauge, charging)
+    let mut last_icon: Option<(IconStyle, bool, Option<u8>, bool)> = None;
     let mut last_tooltip = String::new();
     let mut last_checked = initial_style == IconStyle::Digits;
     let mut promoted_checked = false;
@@ -227,14 +219,14 @@ fn run(
         }
 
         let offline = !snap.online || snap.tx.is_none();
-        let (pct, gauge, charging) = match &snap.tx {
-            Some(tx) => (snap.percent_est.or(tx.percent), Some(tx.gauge), tx.charging),
-            None => (None, None, false),
+        let (gauge, charging) = match &snap.tx {
+            Some(tx) => (Some(tx.gauge), tx.charging),
+            None => (None, false),
         };
-        let signature = (style, offline, pct, gauge, charging);
+        let signature = (style, offline, gauge, charging);
         if last_icon != Some(signature) {
             last_icon = Some(signature);
-            let rgba = render(style, pct, gauge, charging, offline);
+            let rgba = render(style, gauge, charging, offline);
             if let Ok(icon) = Icon::from_rgba(rgba, ICON_SIZE, ICON_SIZE) {
                 let _ = tray.set_icon(Some(icon));
             }
