@@ -37,6 +37,9 @@ fn main() {
         println!("{}", smooth::source_path().display());
         return;
     }
+    if args.iter().any(|a| a == "--trace") {
+        std::process::exit(trace());
+    }
     if already_running() {
         eprintln!("DJI Mic Mini GPUI Tray 已在运行");
         return;
@@ -204,6 +207,72 @@ fn already_running() -> bool {
             return false;
         }
         GetLastError() == ERROR_ALREADY_EXISTS
+    }
+}
+
+/// Prints every gauge/charging change straight from the device, for
+/// diagnosing level transitions (`dji-mic-gpui-tray.exe --trace`).
+fn trace() -> i32 {
+    let device = match Device::open(300) {
+        Ok(d) => d,
+        Err(msg) => {
+            eprintln!("{msg}");
+            return 1;
+        }
+    };
+    let mut buf: Vec<u8> = Vec::new();
+    let mut last: Option<(u8, u8, bool)> = None;
+    loop {
+        match device.read_chunk(500) {
+            ReadOutcome::Timeout => continue,
+            ReadOutcome::Error(code) => {
+                eprintln!("read error {code}");
+                return 1;
+            }
+            ReadOutcome::Data(chunk) => {
+                buf.extend_from_slice(&chunk);
+                loop {
+                    match frame_check(&buf) {
+                        FrameCheck::Valid(len) => {
+                            let frame: Vec<u8> = buf.drain(..len).collect();
+                            if is_status_frame(&frame) {
+                                for tx in decode_status(&frame) {
+                                    let key = (tx.unit, tx.gauge, tx.charging);
+                                    if last != Some(key) {
+                                        last = Some(key);
+                                        let (h, m, s) = state::local_clock();
+                                        println!(
+                                            "{h:02}:{m:02}:{s:02} unit={} gauge={} level={}/6 charging={}",
+                                            tx.unit,
+                                            tx.gauge,
+                                            tx.level(),
+                                            tx.charging
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        FrameCheck::Incomplete(_) => break,
+                        FrameCheck::Invalid => {
+                            let start = if buf.first() == Some(&0x55) { 1 } else { 0 };
+                            match buf[start..].iter().position(|&b| b == 0x55) {
+                                Some(p) => {
+                                    buf.drain(..start + p);
+                                }
+                                None => {
+                                    if start == 1 {
+                                        buf.drain(..1);
+                                    } else {
+                                        buf.clear();
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

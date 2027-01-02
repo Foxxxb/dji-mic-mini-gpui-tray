@@ -128,6 +128,14 @@ cargo run -- --probe
 
 其中 `gauge` 是固件原始读数（1–7），`level` 是换算后的剩余格数（0–6）。
 
+需要观察充放电时的档位变化（例如排查充电前后读数变化）时，先退出正在运行的程序，再运行：
+
+```powershell
+.\dji-mic-gpui-tray.exe --trace
+```
+
+每当 `gauge` 或充电位变化时会打印一行 `时间 unit gauge level charging`，直到按 `Ctrl+C` 结束。
+
 运行测试：
 
 ```powershell

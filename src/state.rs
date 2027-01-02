@@ -42,7 +42,7 @@ pub struct Snapshot {
     pub updated: Option<(u16, u16, u16)>,
 }
 
-fn local_clock() -> (u16, u16, u16) {
+pub(crate) fn local_clock() -> (u16, u16, u16) {
     unsafe {
         let mut st: windows_sys::Win32::Foundation::SYSTEMTIME = std::mem::zeroed();
         windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut st);
