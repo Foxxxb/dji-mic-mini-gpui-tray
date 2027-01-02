@@ -68,6 +68,30 @@ DJI Mic Mini 接收器通过 USB 厂商接口 `MI_06` 推送的 v2 状态帧里�
 - 该驱动脚本只把接口重定向到微软自带的 `winusb.sys`，不会修改接收器固件，也不会改变设备上报的帧格式或电量字段。
 - `driver/` 下的脚本来自原项目 [dji-mic-mini-monitor](https://github.com/hogancv)（MIT License，见 `driver/LICENSE`），仅将安装后的验证步骤改为调用本项目的 `--probe`；本项目其余代码仍按 MITNC-1.1 授权。
 
+## 在 Smooth 任务栏中显示（可选）
+
+如果使用 [Smooth](https://github.com/fursonek/smooth) 替代 Windows 任务栏，Explorer 的任务栏会被隐藏，本程序内嵌在任务栏里的 6 点胶囊不会显示。此时程序会把电量状态同步写到一个本地 JSON 文件：
+
+```
+%LOCALAPPDATA%\DjiMicMiniGpuiTray\smooth.json
+```
+
+可用 `dji-mic-gpui-tray.exe --smooth-path` 打印完整路径。文件内容形如：
+
+```json
+{"name":"DJI Mic Mini","maker":"DJI Mic","windows":[{"label":"TX1","used":2,"of":6}]}
+```
+
+`used` 是已消耗的格数（`6 - 剩余格数`），`of` 是 6；Smooth 的 `count = "left"` 模式会显示剩余百分比。
+
+在 Smooth 中启用：
+
+1. 打开 *Settings → AI limits → Something else*，填入上面的 `smooth.json` 路径（或编辑 `%LOCALAPPDATA%\Smooth\config.toml` 的 `[ai] sources`，加入该路径字符串）；
+2. 确认栏上有 `ai` 岛（`config.toml` 的 `[bar] right` 列表包含 `"ai"`）；
+3. `[ai] detail = "names"` 时栏上显示圆环 + `DJI Mic Mini 67%`（剩余电量百分比），`detail = "rings"` 时只显示圆环。
+
+Smooth 会监听该文件，电量变化后立即刷新。注意这是 Smooth 的 AI limits 岛，显示形式固定为圆环和百分比，不是 6 个圆点；如需完全原生样式需要修改 Smooth 源码。
+
 ## 环境要求
 
 - Windows 10 / 11 x64
@@ -127,6 +151,7 @@ cargo test
 | `src/panel.rs` | GPUI Kit 精简面板：渲染、锚定在任务栏组件上方、显示/隐藏与聚焦 |
 | `src/settings.rs` | GPUI Kit 设置窗口：开机自启开关 |
 | `src/autostart.rs` | 开机自启的注册表读写（当前用户 `Run` 项） |
+| `src/smooth.rs` | 把电量写入 Smooth 可读取的 `smooth.json`（AI limits 自定义数据源） |
 | `src/main.rs` | 单实例、启动流程、GPUI 窗口与事件循环 |
 | `driver/` | 一键绑定/卸载 MI_06 的 WinUSB 驱动脚本（MIT，来自原项目） |
 

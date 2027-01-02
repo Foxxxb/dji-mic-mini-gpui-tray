@@ -8,6 +8,7 @@ mod icon;
 mod panel;
 mod reader;
 mod settings;
+mod smooth;
 mod state;
 mod taskbar;
 mod tray;
@@ -32,6 +33,10 @@ fn main() {
     if args.iter().any(|a| a == "--probe") {
         std::process::exit(probe());
     }
+    if args.iter().any(|a| a == "--smooth-path") {
+        println!("{}", smooth::source_path().display());
+        return;
+    }
     if already_running() {
         eprintln!("DJI Mic Mini GPUI Tray 已在运行");
         return;
@@ -41,6 +46,7 @@ fn main() {
     let ui: SharedUi = Arc::new(Mutex::new(load_ui(&state_path)));
     let shared = Arc::new(SharedState::new());
     reader::spawn(shared.clone());
+    smooth::spawn(shared.clone());
 
     let quit = Arc::new(AtomicBool::new(false));
     let menu_requested = Arc::new(AtomicBool::new(false));
